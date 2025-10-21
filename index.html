@@ -1,0 +1,1328 @@
+<H1>AI 智慧旅遊導覽系統</H1>
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 智慧旅遊導覽系統</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Icon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            /* 預設淺色模式背景，用於與國旗疊加 */
+            background-color: #f7f9fb; 
+            transition: background-color 0.3s, color 0.3s, background-image 0.5s;
+            background-blend-mode: soft-light; /* 修正: 使用 soft-light 使國旗顏色更顯著 */
+            background-size: cover;
+            background-repeat: no-repeat;
+            background-position: center center;
+            background-attachment: fixed;
+        }
+        .container-card {
+            box-shadow: 0 10px 30px rgba(45, 55, 72, 0.1);
+            transition: background-color 0.3s, color 0.3s, box-shadow 0.3s;
+        }
+        /* 隱藏預設的 audio 控制項 */
+        #audioPlayer {
+            display: none;
+        }
+        .btn-primary {
+            transition: all 0.2s;
+        }
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 10px rgba(66, 153, 225, 0.5);
+        }
+
+        /* --- 深色模式樣式 (切換背景顏色模組) --- */
+        body.dark-mode {
+            background-color: #1a202c; /* 深色背景 */
+            color: #e2e8f0; /* 淺色文字 */
+            background-blend-mode: luminosity; /* 深色模式使用不同的混色模式以保持旗幟可見度 */
+        }
+        body.dark-mode .container-card {
+            background-color: #2d3748; /* 深色卡片背景 */
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            color: #e2e8f0;
+        }
+        body.dark-mode .text-gray-700 { color: #e2e8f0; }
+        body.dark-mode .text-gray-800 { color: #ffffff; }
+        body.dark-mode .text-gray-500 { color: #a0aec0; }
+        body.dark-mode .bg-gray-50 { background-color: #4a5568; }
+        body.dark-mode .border-gray-300 { border-color: #4a5568; }
+        body.dark-mode input, body.dark-mode select {
+            background-color: #4a5568 !important;
+            color: #e2e8f0 !important;
+            border-color: #4a5568 !important;
+        }
+        body.dark-mode #themeToggle {
+            background-color: #4a5568;
+            color: #e2e8f0;
+        }
+        body.dark-mode #messageBox {
+            background-color: #4a5568;
+            border-color: #63b3ed;
+            color: #90cdf4;
+        }
+        /* --- 歷史紀錄樣式 --- */
+        .history-item {
+            cursor: pointer;
+            transition: background-color 0.15s, transform 0.1s;
+        }
+        .history-item:hover {
+            transform: translateY(-1px);
+        }
+        body.dark-mode .history-item:hover {
+            background-color: #4a5568;
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 sm:p-8">
+
+    <div id="app" class="max-w-4xl mx-auto">
+        <!-- 標題與主題切換控制區 -->
+        <header class="text-center mb-8 flex flex-col sm:flex-row justify-between items-start">
+            <div class="flex-grow text-center sm:text-left">
+                <h1 class="text-4xl font-extrabold text-blue-700 mb-2" data-i18n-key="app_title">
+                    <i class="fas fa-route mr-2"></i> AI 智慧旅遊導覽系統
+                </h1>
+                <p class="text-gray-500" id="headerSubtitle" data-i18n-key="app_subtitle">輸入目的地，讓 AI 為您生成導覽、語音和視覺體驗</p>
+            </div>
+            
+            <!-- 多國語言與主題切換 UI -->
+            <div class="flex items-center space-x-3 mt-4 sm:mt-0">
+                <!-- 語言選擇器 UI -->
+                <select id="languageSelector" class="p-2 border rounded-lg shadow-sm bg-gray-50 dark:bg-gray-700 dark:border-gray-600 dark:text-white text-sm">
+                    <option value="zh-TW">繁體中文</option>
+                    <option value="en-US">English</option>
+                </select>
+                <!-- 主題切換按鈕 -->
+                <button onclick="toggleTheme()" id="themeToggle" class="p-3 rounded-full bg-gray-200 hover:bg-gray-300 transition duration-150 shadow-md flex items-center justify-center" aria-label="切換深色/淺色模式">
+                    <i class="fas fa-moon text-gray-700"></i>
+                </button>
+            </div>
+            
+            <!-- API Key Input (新增) -->
+            <div class="w-full mt-4 text-left">
+                <label for="apiKeyInput" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1" data-i18n-key="apikey_label">
+                    Gemini API Key (選填/Optional)
+                </label>
+                <input type="password" id="apiKeyInput" data-i18n-key-placeholder="apikey_placeholder" placeholder="在此輸入您的 Gemini API Key..." 
+                    class="w-full p-2 border border-gray-300 rounded-lg text-sm dark:bg-gray-600 dark:border-gray-500 dark:text-white">
+            </div>
+        </header>
+
+        <!-- 輸入控制區 -->
+        <div class="bg-white p-6 rounded-xl container-card mb-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+                <label for="country" class="block text-sm font-medium text-gray-700 mb-1" data-i18n-key="select_country_label">選擇國家</label>
+                <select id="country" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                    <option value="" disabled selected data-i18n-key="select_country_default">--- 請選擇國家 ---</option>
+                    <!-- 亞洲 (Asia) -->
+                    <optgroup label="亞洲 (Asia)">
+                        <option value="中國">中國</option>
+                        <option value="香港">香港</option>
+                        <option value="澳門">澳門</option>
+                        <option value="台灣">台灣</option>
+                        <option value="日本">日本</option>
+                        <option value="韓國">韓國</option>
+                        <option value="泰國">泰國</option>
+                        <option value="越南">越南</option>
+                        <option value="新加坡">新加坡</option>
+                        <option value="馬來西亞">馬來西亞</option>
+                        <option value="菲律賓">菲律賓</option>
+                        <option value="印尼">印尼</option>
+                        <option value="印度">印度</option>
+                        <option value="斯里蘭卡">斯里蘭卡</option>
+                        <option value="尼泊爾">尼泊爾</option>
+                        <option value="土耳其">土耳其</option>
+                        <option value="阿拉伯聯合大公國">阿拉伯聯合大公國</option>
+                        <option value="沙特阿拉伯">沙特阿拉伯</option>
+                        <option value="以色列">以色列</option>
+                    </optgroup>
+                    <!-- 歐洲 (Europe) -->
+                    <optgroup label="歐洲 (Europe)">
+                        <option value="法國">法國</option>
+                        <option value="義大利">義大利</option>
+                        <option value="英國">英國</option>
+                        <option value="德國">德國</option>
+                        <option value="西班牙">西班牙</option>
+                        <option value="希臘">希臘</option>
+                        <option value="俄羅斯">俄羅斯</option>
+                        <option value="瑞士">瑞士</option>
+                        <option value="荷蘭">荷蘭</option>
+                        <option value="葡萄牙">葡萄牙</option>
+                        <option value="奧地利">奧地利</option>
+                        <option value="捷克">捷克</option>
+                        <option value="匈牙利">匈牙利</option>
+                        <option value="愛爾蘭">愛爾蘭</option>
+                        <option value="比利時">比利時</option>
+                        <option value="丹麥">丹麥</option>
+                        <option value="瑞典">瑞典</option>
+                        <option value="挪威">挪威</option>
+                        <option value="芬蘭">芬蘭</option>
+                        <option value="冰島">冰島</option>
+                    </optgroup>
+                    <!-- 北美洲 (North America) -->
+                    <optgroup label="北美洲 (North America)">
+                        <option value="美國">美國</option>
+                        <option value="加拿大">加拿大</option>
+                        <option value="墨西哥">墨西哥</option>
+                        <option value="古巴">古巴</option>
+                        <option value="牙買加">牙買加</option>
+                        <option value="巴哈馬">巴哈馬</option>
+                    </optgroup>
+                    <!-- 南美洲 (South America) -->
+                    <optgroup label="南美洲 (South America)">
+                        <option value="巴西">巴西</option>
+                        <option value="阿根廷">阿根廷</option>
+                        <option value="秘魯">秘魯</option>
+                        <option value="智利">智利</option>
+                        <option value="哥倫比亞">哥倫比亞</option>
+                        <option value="厄瓜多">厄瓜多</option>
+                    </optgroup>
+                    <!-- 大洋洲 (Oceania) -->
+                    <optgroup label="大洋洲 (Oceania)">
+                        <option value="澳洲">澳洲</option>
+                        <option value="紐西蘭">紐西蘭</option>
+                        <option value="斐濟">斐濟</option>
+                    </optgroup>
+                    <!-- 非洲 (Africa) -->
+                    <optgroup label="非洲 (Africa)">
+                        <option value="埃及">埃及</option>
+                        <option value="南非">南非</option>
+                        <option value="摩洛哥">摩洛哥</option>
+                        <option value="肯亞">肯亞</option>
+                        <option value="坦尚尼亞">坦尚尼亞</option>
+                        <option value="突尼西亞">突尼西亞</option>
+                        <option value="奈及利亞">奈及利亞</option>
+                    </optgroup>
+                </select>
+            </div>
+            <div class="md:col-span-1">
+                <label for="attraction" class="block text-sm font-medium text-gray-700 mb-1" data-i18n-key="enter_attraction_label">輸入景點名稱</label>
+                <input type="text" id="attraction" value="" data-i18n-key-placeholder="attraction_placeholder_default" placeholder="請先選擇上方的國家" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+            </div>
+            <div class="md:col-span-1 flex items-end">
+                <button onclick="handleGenerateGuide()" id="generateButton" class="btn-primary w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow-md flex items-center justify-center disabled:opacity-50" disabled>
+                    <i class="fas fa-search mr-2"></i> <span data-i18n-key="start_guide_button">開始導覽</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 輸出結果區 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            
+            <!-- 景點介紹文稿 -->
+            <div class="bg-white p-6 rounded-xl container-card">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-4 flex items-center">
+                    <i class="fas fa-book-open mr-2 text-blue-500"></i> <span data-i18n-key="guide_text_title">景點介紹文稿</span>
+                </h2>
+                <div id="textLoader" class="hidden text-center p-8">
+                    <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mx-auto mb-2"></div>
+                    <p class="text-blue-500" data-i18n-key="text_loader">AI 正在撰寫導覽詞...</p>
+                </div>
+                <div id="attractionText" class="text-gray-700 leading-relaxed min-h-[150px] p-2 bg-gray-50 rounded-lg" data-i18n-key="guide_text_default">
+                    請輸入國家和景點名稱，然後點擊「開始導覽」來生成內容。
+                </div>
+                
+                <!-- 新增地圖連結區塊 -->
+                <p id="mapLinkContainer" class="mt-3 text-center hidden">
+                    <a id="mapLink" href="#" target="_blank" class="text-blue-500 hover:text-blue-600 font-medium flex items-center justify-center">
+                        <i class="fas fa-map-marked-alt mr-2"></i> 
+                        <span data-i18n-key="map_link_text">在 Google 地圖上查看</span>
+                    </a>
+                </p>
+                <!-- 地圖連結區塊結束 -->
+
+                <div class="mt-4 flex flex-col sm:flex-row gap-3">
+                    <button onclick="handleGenerateAudio()" id="ttsButton" class="btn-primary flex-1 bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg shadow-md disabled:opacity-50" disabled>
+                        <i class="fas fa-volume-up mr-2"></i> <span data-i18n-key="audio_button">播放語音導覽</span>
+                    </button>
+                    <audio id="audioPlayer" controls class="w-full mt-2"></audio>
+                    <div id="audioLoader" class="hidden text-center flex-1 py-2">
+                        <div class="animate-pulse text-green-500">
+                             <i class="fas fa-headset mr-2"></i> <span data-i18n-key="audio_loader">正在生成音訊...</span>
+                        </div>
+                    </div>
+                    <button onclick="handleGenerateImage()" id="imageGenButton" class="btn-primary flex-1 bg-purple-500 hover:bg-purple-600 text-white font-bold py-2 px-4 rounded-lg shadow-md disabled:opacity-50" disabled>
+                        <i class="fas fa-paint-brush mr-2"></i> <span data-i18n-key="image_button">生成景點圖片</span>
+                    </button>
+                </div>
+
+            </div>
+
+            <!-- 景點圖片生成 -->
+            <div class="bg-white p-6 rounded-xl container-card">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-4 flex items-center">
+                    <i class="fas fa-camera-retro mr-2 text-purple-500"></i> <span data-i18n-key="image_title">AI 生成景點圖片</span>
+                </h2>
+                <div id="imageLoader" class="hidden text-center p-8">
+                    <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-500 mx-auto mb-2"></div>
+                    <p class="text-purple-500" data-i18n-key="image_loader">AI 正在創作圖像...</p>
+                </div>
+                <div id="imageContainer" class="w-full h-[300px] bg-gray-100 rounded-lg flex items-center justify-center overflow-hidden">
+                    <i class="fas fa-image text-gray-400 text-6xl"></i>
+                </div>
+                <p id="imageSource" class="text-xs text-gray-500 mt-2 italic text-center break-all"></p>
+            </div>
+        </div>
+        
+        <!-- 錯誤與資訊訊息 -->
+        <div id="messageBox" class="mt-8 p-4 bg-yellow-100 border border-yellow-300 text-yellow-800 rounded-lg hidden">
+            <p id="messageText"></p>
+        </div>
+
+        <!-- 歷史紀錄模組 UI (新增) -->
+        <div id="historyModule" class="mt-8 p-6 bg-white rounded-xl container-card">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-4 flex items-center justify-between">
+                <span><i class="fas fa-history mr-2 text-indigo-500"></i> <span data-i18n-key="history_title">歷史導覽紀錄</span></span>
+                <button onclick="clearHistory()" id="clearHistoryButton" class="text-sm text-red-500 hover:text-red-700 disabled:opacity-50" data-i18n-key="clear_history">清除紀錄</button>
+            </h2>
+            <div id="historyList" class="space-y-3 max-h-96 overflow-y-auto p-1">
+                <p class="text-gray-500 text-center" data-i18n-key="history_loading">正在載入歷史紀錄...</p>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // =================================================================
+        // 1. Firebase 和環境變數 (強制要求，用於身份驗證和應用程式 ID)
+        // =================================================================
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, setLogLevel, collection, onSnapshot, addDoc, getDocs, query, where, deleteDoc, serverTimestamp, orderBy, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // 全域變數
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db = null;
+        let auth = null;
+        let userId = 'anonymous';
+
+        const HISTORY_COLLECTION_NAME = 'history_records';
+
+        // 初始化 Firebase
+        if (firebaseConfig) {
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                setLogLevel('Debug');
+
+                // 登入邏輯
+                if (initialAuthToken) {
+                    signInWithCustomToken(auth, initialAuthToken)
+                        .then((userCredential) => {
+                            userId = userCredential.user.uid;
+                            console.log("Firebase 認證成功，使用者 ID:", userId);
+                            loadHistoryRecords(); // 認證後載入歷史紀錄
+                        })
+                        .catch((error) => {
+                            console.error("Custom Token 認證失敗，嘗試匿名登入:", error);
+                            signInAnonymously(auth).then(() => {
+                                userId = auth.currentUser.uid;
+                                loadHistoryRecords();
+                            }).catch(e => console.error("匿名登入失敗:", e));
+                        });
+                } else {
+                    signInAnonymously(auth)
+                        .then(() => {
+                            userId = auth.currentUser.uid;
+                            console.log("Firebase 匿名登入成功，使用者 ID:", userId);
+                            loadHistoryRecords(); // 匿名登入後載入歷史紀錄
+                        })
+                        .catch((error) => {
+                            console.error("匿名登入失敗:", error);
+                        });
+                }
+            } catch (error) {
+                console.error("Firebase 初始化失敗:", error);
+            }
+        } else {
+            console.warn("未提供 Firebase 設定，資料庫功能將無法使用。");
+        }
+        // =================================================================
+        // 2. AI API 相關設定與工具 (已修改為動態獲取 Key)
+        // =================================================================
+        
+        const API_KEY = ""; // 環境注入的金鑰（預設為空）
+        let currentAttractionText = "";
+        let currentLanguage = 'zh-TW'; 
+
+        // UI 元素
+        const $country = document.getElementById('country');
+        const $attraction = document.getElementById('attraction');
+        const $generateButton = document.getElementById('generateButton');
+        const $ttsButton = document.getElementById('ttsButton');
+        const $imageGenButton = document.getElementById('imageGenButton');
+        const $attractionText = document.getElementById('attractionText');
+        const $imageContainer = document.getElementById('imageContainer');
+        const $audioPlayer = document.getElementById('audioPlayer');
+        const $textLoader = document.getElementById('textLoader');
+        const $audioLoader = document.getElementById('audioLoader');
+        const $imageLoader = document.getElementById('imageLoader');
+        const $messageBox = document.getElementById('messageBox');
+        const $messageText = document.getElementById('messageText');
+        const $imageSource = document.getElementById('imageSource');
+        const $themeToggle = document.getElementById('themeToggle'); 
+        const $historyList = document.getElementById('historyList'); 
+        const $clearHistoryButton = document.getElementById('clearHistoryButton'); 
+        const $languageSelector = document.getElementById('languageSelector'); 
+        const $mapLinkContainer = document.getElementById('mapLinkContainer');
+        const $mapLink = document.getElementById('mapLink');
+        
+        // ** 新增 API Key 輸入框參考 **
+        const $apiKeyInput = document.getElementById('apiKeyInput'); 
+
+        // =================================================================
+        // 8. 國家景點建議數據 (已包含)
+        // =================================================================
+        const PopularAttractions = {
+            "中國": "長城, 故宮, 兵馬俑",
+            "香港": "維多利亞港, 太平山, 尖沙咀",
+            "澳門": "大三巴牌坊, 澳門塔, 威尼斯人",
+            "台灣": "台北101, 故宮博物院, 太魯閣",
+            "日本": "東京鐵塔, 富士山, 清水寺",
+            "韓國": "景福宮, 明洞, 釜山海灘",
+            "泰國": "大皇宮, 曼谷水上市場, 普吉島",
+            "越南": "下龍灣, 胡志明市, 河內老城區",
+            "新加坡": "濱海灣金沙, 聖淘沙, 魚尾獅公園",
+            "馬來西亞": "雙子星塔, 馬六甲, 蘭卡威",
+            "菲律賓": "長灘島, 巴拉望, 馬尼拉",
+            "印尼": "峇里島, 婆羅浮屠, 雅加達",
+            "印度": "泰姬陵, 孟買, 德里紅堡",
+            "斯里蘭卡": "獅子岩, 加勒古城, 康提",
+            "尼泊爾": "喜馬拉雅山, 加德滿都, 博卡拉",
+            "土耳其": "卡帕多奇亞, 藍色清真寺, 伊斯坦堡",
+            "阿拉伯聯合大公國": "哈里發塔, 杜拜帆船酒店, 阿布達比",
+            "沙特阿拉伯": "麥加, 利雅得, 麥地那",
+            "以色列": "哭牆, 耶路撒冷老城, 死海",
+            "法國": "艾菲爾鐵塔, 羅浮宮, 凡爾賽宮",
+            "義大利": "羅馬競技場, 比薩斜塔, 威尼斯",
+            "英國": "倫敦塔橋, 大英博物館, 巨石陣",
+            "德國": "新天鵝堡, 柏林圍牆, 科隆大教堂",
+            "西班牙": "聖家堂, 阿爾罕布拉宮, 巴塞隆納",
+            "希臘": "雅典衛城, 聖托里尼, 米克諾斯",
+            "俄羅斯": "紅場, 冬宮, 聖彼得堡",
+            "瑞士": "少女峰, 日內瓦湖, 蘇黎世",
+            "荷蘭": "阿姆斯特丹運河, 風車村, 庫肯霍夫",
+            "葡萄牙": "里斯本, 波爾圖, 辛特拉",
+            "奧地利": "美泉宮, 維也納, 薩爾茨堡",
+            "捷克": "布拉格城堡, 查理大橋, 溫泉鎮",
+            "匈牙利": "布達佩斯, 國會大廈, 漁人堡",
+            "愛爾蘭": "莫赫懸崖, 都柏林城堡, 健力士酒廠",
+            "比利時": "布魯塞爾大廣場, 布魯日, 安特衛普",
+            "丹麥": "小美人魚, 哥本哈根, 樂高樂園",
+            "瑞典": "斯德哥爾摩老城, 冰旅館, 瓦薩沉船博物館",
+            "挪威": "峽灣, 奧斯陸, 北角",
+            "芬蘭": "聖誕老人村, 赫爾辛基, 北極光",
+            "冰島": "藍湖溫泉, 黃金圈, 北極光",
+            "美國": "自由女神像, 大峽谷, 好萊塢",
+            "加拿大": "尼加拉瀑布, 班夫國家公園, 多倫多",
+            "墨西哥": "奇琴伊察, 坎昆, 墨西哥城",
+            "古巴": "哈瓦那老城, 維尼亞萊斯山谷, 特立尼達",
+            "牙買加": "七英里海灘, 奧喬里奧斯, 尼格瑞爾",
+            "巴哈馬": "天堂島, 拿騷, 粉紅沙灘",
+            "巴西": "里約熱內盧, 基督像, 亞馬遜雨林",
+            "阿根廷": "莫雷諾冰川, 布宜諾斯艾利斯, 伊瓜蘇瀑布",
+            "秘魯": "馬丘比丘, 庫斯科, 利馬",
+            "智利": "復活節島, 聖地牙哥, 百內國家公園",
+            "哥倫比亞": "波哥大, 卡塔赫納, 麥德林",
+            "厄瓜多": "加拉帕戈斯群島, 基多, 火山大道",
+            "澳洲": "雪梨歌劇院, 大堡礁, 烏魯魯",
+            "紐西蘭": "米爾福德峽灣, 皇后鎮, 羅托魯瓦",
+            "斐濟": "馬那島, 蘇瓦, 南迪",
+            "埃及": "吉薩金字塔, 盧克索神廟, 阿布辛貝",
+            "南非": "桌山, 開普敦, 克魯格國家公園",
+            "摩洛哥": "馬拉喀什, 撒哈拉沙漠, 舍夫沙萬",
+            "肯亞": "馬賽馬拉, 奈洛比, 安波塞利國家公園",
+            "坦尚尼亞": "塞倫蓋蒂, 吉力馬札羅山, 尚吉巴",
+            "突尼西亞": "迦太基遺址, 藍白小鎮, 突尼斯",
+            "奈及利亞": "拉各斯, 阿布賈, 奧遜聖林",
+        };
+
+        // =================================================================
+        // 10. 國家代碼數據 (新增國旗背景模組所需)
+        // =================================================================
+        const CountryCodes = {
+            "中國": "cn", "香港": "hk", "澳門": "mo", "台灣": "tw", "日本": "jp", "韓國": "kr", 
+            "泰國": "th", "越南": "vn", "新加坡": "sg", "馬來西亞": "my", "菲律賓": "ph", 
+            "印尼": "id", "印度": "in", "斯里蘭卡": "lk", "尼泊爾": "np", "土耳其": "tr", 
+            "阿拉伯聯合大公國": "ae", "沙特阿拉伯": "sa", "以色列": "il", "法國": "fr", 
+            "義大利": "it", "英國": "gb", "德國": "de", "西班牙": "es", "希臘": "gr", 
+            "俄羅斯": "ru", "瑞士": "ch", "荷蘭": "nl", "葡萄牙": "pt", "奧地利": "at", 
+            "捷克": "cz", "匈牙利": "hu", "愛爾蘭": "ie", "比利時": "be", "丹麥": "dk", 
+            "瑞典": "se", "挪威": "no", "芬蘭": "fi", "冰島": "is", "美國": "us", 
+            "加拿大": "ca", "墨西哥": "mx", "古巴": "cu", "牙買加": "jm", "巴哈馬": "bs", 
+            "巴西": "br", "阿根廷": "ar", "秘魯": "pe", "智利": "cl", "哥倫比亞": "co", 
+            "厄瓜多": "ec", "澳洲": "au", "紐西蘭": "nz", "斐濟": "fj", "埃及": "eg", 
+            "南非": "za", "摩洛哥": "ma", "肯亞": "ke", "坦尚尼亞": "tz", "突尼西亞": "tn", 
+            "奈及利亞": "ng"
+        };
+
+
+        // =================================================================
+        // 9. 多國語言數據與核心切換模組 (新增 API Key 相關翻譯)
+        // =================================================================
+        const languageData = {
+            'zh-TW': {
+                'app_title': 'AI 智慧旅遊導覽系統',
+                'app_subtitle': '輸入目的地，讓 AI 為您生成導覽、語音和視覺體驗',
+                'select_country_label': '選擇國家',
+                'select_country_default': '--- 請選擇國家 ---',
+                'enter_attraction_label': '輸入景點名稱',
+                'attraction_placeholder_default': '請先選擇上方的國家',
+                'start_guide_button': '開始導覽',
+                'guide_text_title': '景點介紹文稿',
+                'guide_text_default': '請輸入國家和景點名稱，然後點擊「開始導覽」來生成內容。',
+                'text_loader': 'AI 正在撰寫導覽詞...',
+                'audio_button': '播放語音導覽',
+                'audio_loader': '正在生成音訊...',
+                'image_button': '生成景點圖片',
+                'image_title': 'AI 生成景點圖片',
+                'image_loader': 'AI 正在創作圖像...',
+                'history_title': '歷史導覽紀錄',
+                'clear_history': '清除紀錄',
+                'history_loading': '正在載入歷史紀錄...',
+                'history_empty': '目前沒有導覽紀錄。',
+                'msg_success': '景點文稿生成成功！可以點擊「播放語音導覽」或「生成景點圖片」。',
+                'msg_input_error': '請選擇國家並輸入景點名稱。',
+                'msg_gen_fail': '未能生成景點文稿，請換一個景點試試。',
+                'msg_gen_error': '景點文稿生成失敗:',
+                'msg_tts_error_prompt': '請先生成景點文稿。',
+                'msg_tts_success': '語音導覽生成並開始播放。',
+                'msg_tts_fail': '語音導覽生成失敗:',
+                'msg_img_success': '景點圖片生成成功！',
+                'msg_img_fail': '景點圖片生成失敗:',
+                'msg_history_load_prefix': '已載入',
+                'msg_history_clear_confirm': '確定要清除所有歷史紀錄嗎？',
+                'msg_history_clearing': '正在清除歷史紀錄...',
+                'msg_history_cleared': '所有歷史紀錄已清除。',
+                'map_link_text': '在 Google 地圖上查看',
+                'apikey_label': 'Gemini API Key (選填/Optional)', // 新增
+                'apikey_placeholder': '在此輸入您的 Gemini API Key...', // 新增
+                'msg_apikey_missing': '請提供有效的 Gemini API Key 才能執行 AI 任務。', // 新增
+            },
+            'en-US': {
+                'app_title': 'AI Smart Travel Guide System',
+                'app_subtitle': 'Enter a destination and let AI generate the guide, voice, and visuals.',
+                'select_country_label': 'Select Country',
+                'select_country_default': '--- Select Country ---',
+                'enter_attraction_label': 'Enter Attraction Name',
+                'attraction_placeholder_default': 'Please select a country above first',
+                'start_guide_button': 'Start Guide',
+                'guide_text_title': 'Attraction Introduction Text',
+                'guide_text_default': 'Please select a country and enter an attraction name, then click "Start Guide".',
+                'text_loader': 'AI is writing the guide script...',
+                'audio_button': 'Play Audio Guide',
+                'audio_loader': 'Generating audio...',
+                'image_button': 'Generate Image',
+                'image_title': 'AI Generated Attraction Image',
+                'image_loader': 'AI is creating the image...',
+                'history_title': 'History Records',
+                'clear_history': 'Clear History',
+                'history_loading': 'Loading history records...',
+                'history_empty': 'No travel records found.',
+                'msg_success': 'Attraction text generated successfully! Click "Play Audio Guide" or "Generate Image".',
+                'msg_input_error': 'Please select a country and enter an attraction name.',
+                'msg_gen_fail': 'Failed to generate attraction text. Please try another attraction.',
+                'msg_gen_error': 'Attraction text generation failed:',
+                'msg_tts_error_prompt': 'Please generate the attraction text first.',
+                'msg_tts_success': 'Audio guide generated and playing.',
+                'msg_tts_fail': 'Audio guide generation failed:',
+                'msg_img_success': 'Attraction image generated successfully!',
+                'msg_img_fail': 'Attraction image generation failed:',
+                'msg_history_load_prefix': 'Loaded record for',
+                'msg_history_clear_confirm': 'Are you sure you want to clear all history records?',
+                'msg_history_clearing': 'Clearing history records...',
+                'msg_history_cleared': 'All history records have been cleared.',
+                'map_link_text': 'View on Google Maps',
+                'apikey_label': 'Gemini API Key (Optional)', // 新增
+                'apikey_placeholder': 'Enter your Gemini API Key here...', // 新增
+                'msg_apikey_missing': 'Please provide a valid Gemini API Key to perform AI tasks.', // 新增
+            }
+        };
+
+        // =================================================================
+        // 13. API Key 獲取和 URL 構造模組 (新增)
+        // =================================================================
+
+        /**
+         * 獲取 API Key，從輸入框或環境提供的金鑰中選擇
+         * @returns {string} 有效的 API Key 或空字串
+         */
+        function getApiKey() {
+            // 優先使用使用者輸入框的值
+            const inputKey = $apiKeyInput.value.trim();
+            if (inputKey) {
+                return inputKey;
+            }
+            // 接著使用環境提供的金鑰 (Canvas 環境會注入，即使代碼中是空字串)
+            return API_KEY; 
+        }
+        
+        // 設置事件監聽，當輸入框有變動時儲存 Key
+        $apiKeyInput.addEventListener('input', () => {
+            const key = $apiKeyInput.value.trim();
+            if (key) {
+                localStorage.setItem('geminiApiKey', key);
+            } else {
+                localStorage.removeItem('geminiApiKey');
+            }
+            checkInputs(); // 重新檢查按鈕啟用狀態
+        });
+
+        /**
+         * 根據模型名稱和 Key 構造 API URL
+         * @param {string} modelName - 'flash', 'tts', 'imagen'
+         * @returns {string | null} 完整的 API URL 或 null
+         */
+        function getApiUrl(modelName) {
+            const key = getApiKey();
+            if (!key) return null; 
+            
+            // 根據模型名稱構造 URL
+            switch (modelName) {
+                case 'flash':
+                    return `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${key}`;
+                case 'tts':
+                    return `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${key}`;
+                case 'imagen':
+                    return `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${key}`;
+                default:
+                    return null;
+            }
+        }
+        
+        /**
+         * 頁面載入時讀取儲存的 API Key
+         */
+        function initializeApiKey() {
+            const savedKey = localStorage.getItem('geminiApiKey');
+            if (savedKey) {
+                $apiKeyInput.value = savedKey;
+            }
+        }
+
+        /**
+         * 根據語言代碼更新所有 UI 文字
+         * @param {string} langCode - 語言代碼 (e.g., 'zh-TW', 'en-US')
+         */
+        function updateUIText(langCode) {
+            const texts = languageData[langCode];
+            if (!texts) return;
+
+            // 1. 更新所有帶有 data-i18n-key 的元素
+            document.querySelectorAll('[data-i18n-key]').forEach(el => {
+                const key = el.getAttribute('data-i18n-key');
+                if (texts[key]) {
+                    // 處理按鈕內 span 的文字
+                    const span = el.querySelector('span') || el;
+                    span.textContent = texts[key];
+                }
+            });
+
+            // 2. 更新 Placeholder (使用 data-i18n-key-placeholder)
+            document.querySelectorAll('[data-i18n-key-placeholder]').forEach(el => {
+                const key = el.getAttribute('data-i18n-key-placeholder');
+                 if (texts[key]) {
+                     el.placeholder = texts[key];
+                 }
+            });
+            
+            // 3. 處理動態或複雜的文字內容
+            document.getElementById('headerSubtitle').textContent = texts['app_subtitle'];
+            document.getElementById('attractionText').textContent = texts['guide_text_default'];
+            
+            // 重新檢查輸入，以確保提示詞更新
+            checkInputs(); 
+        }
+
+        /**
+         * 設定應用程式語言
+         * @param {string} langCode - 語言代碼
+         */
+        function setLanguage(langCode) {
+            if (!languageData[langCode]) return;
+            currentLanguage = langCode;
+            localStorage.setItem('language', langCode);
+            updateUIText(langCode);
+        }
+        
+        // 設置語言選擇器事件
+        $languageSelector.addEventListener('change', (e) => setLanguage(e.target.value));
+
+        // =================================================================
+        // 6. 切換背景顏色模組 (深色模式)
+        // =================================================================
+
+        /**
+         * 根據當前模式更新 body 樣式和按鈕圖示
+         * @param {boolean} isDark - 是否為深色模式
+         */
+        function applyTheme(isDark) {
+            const body = document.body;
+            if (isDark) {
+                body.classList.add('dark-mode');
+                // 更新按鈕圖示為太陽 (Light Mode)
+                $themeToggle.innerHTML = '<i class="fas fa-sun text-yellow-300"></i>';
+                $themeToggle.classList.remove('bg-gray-200', 'hover:bg-gray-300');
+            } else {
+                body.classList.remove('dark-mode');
+                // 更新按鈕圖示為月亮 (Dark Mode)
+                $themeToggle.innerHTML = '<i class="fas fa-moon text-gray-700"></i>';
+                $themeToggle.classList.add('bg-gray-200', 'hover:bg-gray-300');
+            }
+            // 每次主題切換後重新檢查訊息框樣式
+            if (!$messageBox.classList.contains('hidden')) {
+                // 由於訊息內容可能會因語言切換而改變，我們只重新應用樣式
+                showMessage($messageText.textContent, $messageBox.classList.contains('bg-red-100'));
+            }
+        }
+
+        /**
+         * 切換主題並儲存偏好
+         */
+        window.toggleTheme = function() {
+            const isDark = document.body.classList.contains('dark-mode');
+            const newIsDark = !isDark;
+            localStorage.setItem('theme', newIsDark ? 'dark' : 'light');
+            applyTheme(newIsDark);
+        }
+
+        /**
+         * 初始化主題設定
+         */
+        function initializeTheme() {
+            const savedTheme = localStorage.getItem('theme');
+            const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            
+            let isDark = false;
+            if (savedTheme === 'dark') {
+                isDark = true;
+            } else if (savedTheme === null && prefersDark) {
+                isDark = true;
+            }
+            
+            applyTheme(isDark);
+        }
+        
+        // =================================================================
+        // 11. 背景視覺切換模組 (已修正)
+        // =================================================================
+
+        /**
+         * 根據國家名稱設定 body 的背景國旗視覺效果
+         * @param {string} countryName - 國家名稱 (e.g., "日本")
+         */
+        function setCountryBackground(countryName) {
+            const trimmedCountry = countryName.trim();
+            const code = CountryCodes[trimmedCountry];
+            const body = document.body;
+
+            if (code) {
+                // 使用 flagcdn.com 獲取國旗圖片 (400px 寬)
+                const flagUrl = `https://flagcdn.com/w400/${code.toLowerCase()}.png`;
+
+                // 修正：確保 url() 內有引號，並應用 CSS 變數以提高可見度
+                body.style.backgroundImage = `url('${flagUrl}')`;
+            } else {
+                // 如果找不到代碼，清除國旗背景
+                body.style.backgroundImage = '';
+            }
+        }
+
+        // =================================================================
+        // 7. 歷史紀錄模組
+        // =================================================================
+        
+        /**
+         * 獲取 Firestore 集合路徑
+         */
+        function getHistoryCollection() {
+            if (!db || !userId) return null;
+            // 路徑: /artifacts/{appId}/users/{userId}/history_records
+            const historyPath = `artifacts/${appId}/users/${userId}/${HISTORY_COLLECTION_NAME}`;
+            return collection(db, historyPath);
+        }
+
+        /**
+         * 儲存當前生成結果到 Firestore
+         */
+        async function saveHistoryRecord(country, attraction, text) {
+            const historyCollection = getHistoryCollection();
+            if (!historyCollection) return;
+
+            try {
+                await addDoc(historyCollection, {
+                    country: country,
+                    attraction: attraction,
+                    text: text,
+                    timestamp: serverTimestamp()
+                });
+                console.log("歷史紀錄已儲存。");
+            } catch (error) {
+                console.error("儲存歷史紀錄失敗:", error);
+            }
+        }
+
+        /**
+         * 將歷史紀錄載入到主介面
+         */
+        function loadRecordToUI(record) {
+            const texts = languageData[currentLanguage];
+            $country.value = record.country;
+            $attraction.value = record.attraction;
+            currentAttractionText = record.text;
+            $attractionText.textContent = record.text;
+            
+            // 設定背景視覺
+            setCountryBackground(record.country);
+            
+            // ****** 更新地圖連結 ******
+            updateMapLink(record.country, record.attraction);
+            // ***************************
+            
+            // 確保所有按鈕狀態正確
+            $ttsButton.disabled = false;
+            $imageGenButton.disabled = false;
+            $generateButton.disabled = false;
+            $generateButton.classList.remove('opacity-50');
+            
+            // 清空圖片和音訊狀態
+            $audioPlayer.pause();
+            $audioPlayer.removeAttribute('src');
+            $audioPlayer.style.display = 'none';
+            $imageContainer.innerHTML = `<i class="fas fa-image text-gray-400 text-6xl"></i>`;
+            $imageSource.textContent = "";
+
+            showMessage(`${texts['msg_history_load_prefix']}「${record.country} - ${record.attraction}」。`, false);
+        }
+
+        /**
+         * 實時載入並顯示歷史紀錄
+         */
+        function loadHistoryRecords() {
+            const historyCollection = getHistoryCollection();
+            if (!historyCollection) {
+                $historyList.innerHTML = `<p class="text-gray-500 text-center">${languageData[currentLanguage]['history_loading']}</p>`;
+                return;
+            }
+
+            const q = query(historyCollection, orderBy("timestamp", "desc"), limit(10));
+            
+            onSnapshot(q, (snapshot) => {
+                const records = [];
+                snapshot.forEach((doc) => {
+                    records.push({ id: doc.id, ...doc.data() });
+                });
+
+                renderHistoryList(records);
+            }, (error) => {
+                console.error("實時監聽歷史紀錄失敗:", error);
+                $historyList.innerHTML = `<p class="text-red-500 text-center">${languageData[currentLanguage]['msg_gen_error']}</p>`;
+            });
+        }
+
+        /**
+         * 渲染歷史紀錄列表
+         */
+        function renderHistoryList(records) {
+            const texts = languageData[currentLanguage];
+            if (records.length === 0) {
+                $historyList.innerHTML = `<p class="text-gray-500 text-center py-4">${texts['history_empty']}</p>`;
+                $clearHistoryButton.disabled = true;
+                return;
+            }
+            $clearHistoryButton.disabled = false;
+            $clearHistoryButton.textContent = texts['clear_history'];
+
+            $historyList.innerHTML = records.map(record => {
+                const date = record.timestamp ? new Date(record.timestamp.seconds * 1000).toLocaleString(currentLanguage, { hour: '2-digit', minute: '2-digit', month: 'numeric', day: 'numeric' }) : 'Loading...';
+                
+                return `
+                    <div class="history-item p-3 bg-gray-50 dark:bg-gray-700 rounded-lg shadow-sm border border-gray-200 dark:border-gray-600" data-id="${record.id}">
+                        <div class="flex items-center justify-between">
+                            <span class="font-semibold text-indigo-600 dark:text-indigo-300">${record.country} - ${record.attraction}</span>
+                            <span class="text-xs text-gray-500 dark:text-gray-400">${date}</span>
+                        </div>
+                        <p class="text-sm text-gray-600 dark:text-gray-300 truncate mt-1">${record.text.substring(0, 50)}...</p>
+                    </div>
+                `;
+            }).join('');
+
+            // 添加點擊事件監聽器
+            $historyList.querySelectorAll('.history-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const record = records.find(r => r.id === item.dataset.id);
+                    if (record) {
+                        loadRecordToUI(record);
+                    }
+                });
+            });
+        }
+
+        /**
+         * 清除所有歷史紀錄
+         */
+        window.clearHistory = async function() {
+            const texts = languageData[currentLanguage];
+            if (!window.confirm(texts['msg_history_clear_confirm'])) return;
+            
+            $clearHistoryButton.disabled = true;
+            showMessage(texts['msg_history_clearing'], false);
+            
+            const historyCollection = getHistoryCollection();
+            if (!historyCollection) return;
+
+            try {
+                // 獲取所有文件 ID
+                const snapshot = await getDocs(query(historyCollection));
+                const deletePromises = [];
+                snapshot.forEach((doc) => {
+                    deletePromises.push(deleteDoc(doc.ref));
+                });
+
+                await Promise.all(deletePromises);
+                showMessage(texts['msg_history_cleared'], false);
+
+            } catch (error) {
+                console.error("清除歷史紀錄失敗:", error);
+                showMessage(`${texts['msg_gen_error']} ${error.message}`, true);
+            } finally {
+                // onSnapshot 會自動更新列表，這裡只需確保按鈕狀態更新
+                $clearHistoryButton.disabled = false;
+            }
+        }
+
+        // =================================================================
+        // 12. 地圖連結模組 (新增)
+        // =================================================================
+
+        /**
+         * 產生 Google 地圖連結並更新 UI
+         * @param {string} country 
+         * @param {string} attraction 
+         */
+        function updateMapLink(country, attraction) {
+            if (country && attraction) {
+                const query = encodeURIComponent(`${attraction}, ${country}`);
+                const mapUrl = `https://www.google.com/maps/search/?api=1&query=${query}`;
+                
+                $mapLink.href = mapUrl;
+                $mapLinkContainer.classList.remove('hidden');
+            } else {
+                $mapLinkContainer.classList.add('hidden');
+                $mapLink.href = '#';
+            }
+        }
+
+
+        // =================================================================
+        // 核心邏輯
+        // =================================================================
+
+        // 檢查輸入，啟用/禁用按鈕 (已更新，新增景點建議和 API Key 檢查邏輯)
+        function checkInputs() {
+            const selectedCountry = $country.value.trim();
+            const texts = languageData[currentLanguage];
+            const isReady = selectedCountry !== '' && $attraction.value.trim() !== '';
+            
+            // ** 檢查 API Key **
+            const apiKeyIsPresent = getApiKey().length > 0;
+            
+            // 主要按鈕啟用條件: 1. 輸入框已填寫 2. 至少有一個 API Key 存在
+            $generateButton.disabled = !isReady || !apiKeyIsPresent || $generateButton.classList.contains('opacity-50');
+
+            // ====== 景點建議邏輯 ======
+            const suggestedAttractions = PopularAttractions[selectedCountry];
+            
+            if (suggestedAttractions) {
+                // 如果有建議，則設置為 placeholder
+                $attraction.placeholder = `${texts['attraction_placeholder_default'].split('，')[0].trim()}：${suggestedAttractions}`;
+            } else if (selectedCountry === '') {
+                // 如果未選擇國家
+                $attraction.placeholder = texts['attraction_placeholder_default'];
+            } else {
+                 // 如果國家不在列表中，給一個通用提示
+                 $attraction.placeholder = `${texts['attraction_placeholder_default'].split('，')[0].trim()}：當地博物館, 歷史街區, 國家公園...`;
+            }
+        }
+
+        $country.addEventListener('change', checkInputs);
+        $attraction.addEventListener('input', checkInputs);
+        $apiKeyInput.addEventListener('input', checkInputs);
+        checkInputs(); // 初始檢查
+
+        function showMessage(text, isError = false) {
+            $messageText.textContent = text;
+            $messageBox.classList.remove('hidden', 'bg-red-100', 'border-red-300', 'text-red-800', 'bg-yellow-100', 'border-yellow-300', 'text-yellow-800', 'bg-gray-700', 'border-blue-400', 'text-blue-300');
+            
+            if (isError) {
+                $messageBox.classList.add('bg-red-100', 'border-red-300', 'text-red-800');
+            } else {
+                // 根據主題設定訊息框顏色
+                const isDark = document.body.classList.contains('dark-mode');
+                if (isDark) {
+                     $messageBox.classList.add('bg-gray-700', 'border-blue-400', 'text-blue-300');
+                } else {
+                     $messageBox.classList.add('bg-yellow-100', 'border-yellow-300', 'text-yellow-800');
+                }
+            }
+        }
+
+        function hideMessage() {
+            $messageBox.classList.add('hidden');
+        }
+
+        // 帶有指數退避的 API 呼叫函數
+        async function callApiWithRetry(url, payload, retries = 3) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.status === 429) { // Too Many Requests
+                        if (i < retries - 1) {
+                            const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                            console.warn(`API 呼叫頻率過高 (429)。嘗試在 ${delay.toFixed(0)}ms 後重試...`);
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            continue;
+                        } else {
+                            throw new Error("API 呼叫頻率過高，請稍後再試。");
+                        }
+                    }
+
+                    if (!response.ok) {
+                        const errorBody = await response.text();
+                        throw new Error(`API 請求失敗: ${response.status} ${response.statusText}. 詳細: ${errorBody.substring(0, 100)}...`);
+                    }
+
+                    return await response.json();
+                } catch (error) {
+                    if (i === retries - 1) throw error;
+                    // For other errors, just retry with delay
+                    const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                    console.error(`API 請求錯誤: ${error.message}. 嘗試在 ${delay.toFixed(0)}ms 後重試...`);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        }
+
+        // =================================================================
+        // 3. 核心功能: 景點介紹文稿生成 (Gemini Flash + Grounding)
+        // =================================================================
+        window.handleGenerateGuide = async function() {
+            hideMessage();
+            const country = $country.value.trim();
+            const attraction = $attraction.value.trim();
+            const texts = languageData[currentLanguage];
+            
+            // API Key 驗證
+            const flashApiUrl = getApiUrl('flash');
+            if (!flashApiUrl) {
+                showMessage(texts['msg_apikey_missing'], true);
+                return;
+            }
+
+            if (!country || !attraction) {
+                showMessage(texts['msg_input_error'], false);
+                return;
+            }
+            
+            setCountryBackground(country);
+
+            // 重置狀態
+            $attractionText.innerHTML = `<p class="text-gray-400">${texts['text_loader']}</p>`;
+            currentAttractionText = "";
+            $ttsButton.disabled = true;
+            $imageGenButton.disabled = true;
+            $audioPlayer.pause();
+            $audioPlayer.removeAttribute('src');
+            $imageContainer.innerHTML = `<i class="fas fa-image text-gray-400 text-6xl"></i>`;
+            $imageSource.textContent = "";
+            updateMapLink('', ''); 
+
+            // 設置載入中
+            $textLoader.classList.remove('hidden');
+            $generateButton.disabled = true;
+            $generateButton.classList.add('opacity-50');
+
+            // 根據當前語言設定 AI 輸出語言
+            const targetLanguageName = currentLanguage === 'zh-TW' ? '繁體中文' : 'English'; 
+
+            const systemPrompt = `You are a professional travel guide. Write a concise, engaging, and informative introduction about the requested attraction in ${targetLanguageName}. The length should be around 150 words, focusing on its history, significance, and visitor experience. Respond ONLY in ${targetLanguageName}.`;
+            const userQuery = `介紹 ${attraction} 在 ${country} 的歷史、重要性及遊客體驗。`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                tools: [{ "google_search": {} }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            try {
+                const result = await callApiWithRetry(flashApiUrl, payload);
+                const candidate = result.candidates?.[0];
+
+                if (candidate && candidate.content?.parts?.[0]?.text) {
+                    currentAttractionText = candidate.content.parts[0].text;
+                    $attractionText.textContent = currentAttractionText;
+                    $ttsButton.disabled = false;
+                    $imageGenButton.disabled = false;
+                    showMessage(texts['msg_success'], false);
+                    
+                    updateMapLink(country, attraction);
+                    
+                    // 提取來源
+                    let sources = [];
+                    const groundingMetadata = candidate.groundingMetadata;
+                    if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                        sources = groundingMetadata.groundingAttributions.map(attr => attr.web?.title || attr.web?.uri).filter(s => s).slice(0, 2);
+                    }
+                    if (sources.length > 0) {
+                        const sourceText = currentLanguage === 'zh-TW' ? '（參考來源：' : '(Sources: ';
+                        $attractionText.innerHTML += `<p class="text-xs italic mt-2 text-gray-500">${sourceText}${sources.join('、')}）</p>`;
+                    }
+                    
+                    saveHistoryRecord(country, attraction, currentAttractionText);
+
+                } else {
+                    showMessage(texts['msg_gen_fail'], true);
+                    $attractionText.textContent = texts['msg_gen_fail'];
+                }
+
+            } catch (error) {
+                console.error("景點文稿生成錯誤:", error);
+                showMessage(`${texts['msg_gen_error']} ${error.message}`, true);
+                $attractionText.textContent = `${texts['msg_gen_error']}...`;
+            } finally {
+                $textLoader.classList.add('hidden');
+                $generateButton.disabled = false;
+                $generateButton.classList.remove('opacity-50');
+                checkInputs(); // 確保按鈕狀態更新
+            }
+        };
+
+        // =================================================================
+        // 4. 核心功能: 語音導覽生成與播放 (Gemini TTS)
+        // =================================================================
+        
+        // [TTS 輔助函數: base64ToArrayBuffer, pcmToWav, writeString 保持不變]
+        function base64ToArrayBuffer(base64) {
+            const binaryString = atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        function pcmToWav(pcm16, sampleRate = 24000) {
+            const numChannels = 1;
+            const bitsPerSample = 16;
+            const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+            const blockAlign = numChannels * (bitsPerSample / 8);
+            const dataSize = pcm16.byteLength;
+            const buffer = new ArrayBuffer(44 + dataSize);
+            const view = new DataView(buffer);
+
+            writeString(view, 0, 'RIFF');
+            view.setUint32(4, 36 + dataSize, true); 
+            writeString(view, 8, 'WAVE');
+
+            writeString(view, 12, 'fmt ');
+            view.setUint32(16, 16, true); 
+            view.setUint16(20, 1, true); 
+            view.setUint16(22, numChannels, true); 
+            view.setUint32(24, sampleRate, true); 
+            view.setUint32(28, byteRate, true); 
+            view.setUint16(32, blockAlign, true); 
+            view.setUint16(34, bitsPerSample, true); 
+
+            writeString(view, 36, 'data');
+            view.setUint32(40, dataSize, true); 
+
+            const pcmBytes = new Uint8Array(buffer, 44);
+            pcmBytes.set(new Uint8Array(pcm16.buffer));
+
+            return new Blob([buffer], { type: 'audio/wav' });
+        }
+
+        function writeString(view, offset, string) {
+            for (let i = 0; i < string.length; i++) {
+                view.setUint8(offset + i, string.charCodeAt(i));
+            }
+        }
+
+        window.handleGenerateAudio = async function() {
+            const texts = languageData[currentLanguage];
+            
+            // API Key 驗證
+            const ttsApiUrl = getApiUrl('tts');
+            if (!ttsApiUrl) {
+                showMessage(texts['msg_apikey_missing'], true);
+                return;
+            }
+            
+            if (!currentAttractionText) {
+                showMessage(texts['msg_tts_error_prompt'], false);
+                return;
+            }
+
+            // 重置狀態
+            $audioPlayer.pause();
+            $audioPlayer.removeAttribute('src');
+            $audioPlayer.style.display = 'none';
+
+            // 設置載入中
+            $audioLoader.classList.remove('hidden');
+            $ttsButton.disabled = true;
+
+            // 根據當前語言設定 TTS 提示詞
+            const targetLanguageName = currentLanguage === 'zh-TW' ? '繁體中文' : 'English'; 
+            const ttsText = `Please read the following tour content in a clear, friendly, and slightly excited voice in ${targetLanguageName}:\n${currentAttractionText}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: ttsText }] }],
+                generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: {
+                        voiceConfig: {
+                            prebuiltVoiceConfig: { voiceName: "Kore" } // 使用 Kore 聲音
+                        }
+                    }
+                },
+                model: "gemini-2.5-flash-preview-tts"
+            };
+
+            try {
+                const result = await callApiWithRetry(ttsApiUrl, payload);
+                const part = result?.candidates?.[0]?.content?.parts?.[0];
+                const audioData = part?.inlineData?.data;
+                const mimeType = part?.inlineData?.mimeType;
+
+                if (audioData && mimeType && mimeType.startsWith("audio/L16")) {
+                    const sampleRateMatch = mimeType.match(/rate=(\d+)/);
+                    const sampleRate = sampleRateMatch ? parseInt(sampleRateMatch[1], 10) : 24000;
+                    
+                    const pcmData = base64ToArrayBuffer(audioData);
+                    const pcm16 = new Int16Array(pcmData); 
+                    
+                    const wavBlob = pcmToWav(pcm16, sampleRate);
+                    const audioUrl = URL.createObjectURL(wavBlob);
+                    
+                    $audioPlayer.src = audioUrl;
+                    $audioPlayer.style.display = 'block';
+                    $audioPlayer.play().catch(e => console.error("音訊播放失敗:", e));
+                    showMessage(texts['msg_tts_success'], false);
+                } else {
+                    throw new Error("TTS API 返回的音訊數據格式不正確或缺失。");
+                }
+
+            } catch (error) {
+                console.error("語音生成錯誤:", error);
+                showMessage(`${texts['msg_tts_fail']} ${error.message}`, true);
+                $audioPlayer.style.display = 'none';
+            } finally {
+                $audioLoader.classList.add('hidden');
+                $ttsButton.disabled = false;
+            }
+        };
+
+
+        // =================================================================
+        // 5. 核心功能: 景點圖片生成 (Imagen)
+        // =================================================================
+        window.handleGenerateImage = async function() {
+            const texts = languageData[currentLanguage];
+            
+            // API Key 驗證
+            const imagenApiUrl = getApiUrl('imagen');
+            if (!imagenApiUrl) {
+                showMessage(texts['msg_apikey_missing'], true);
+                return;
+            }
+
+            if (!currentAttractionText) {
+                showMessage(texts['msg_img_error_prompt'], false);
+                return;
+            }
+
+            // 重置狀態
+            $imageContainer.innerHTML = `<i class="fas fa-image text-gray-400 text-6xl"></i>`;
+            $imageSource.textContent = "";
+
+            // 設置載入中
+            $imageLoader.classList.remove('hidden');
+            $imageGenButton.disabled = true;
+
+            const country = $country.value.trim();
+            const attraction = $attraction.value.trim();
+
+            // 使用英文提示詞以獲得 Imagen 最佳結果
+            const imagePrompt = `A stunning, high-detail, photorealistic image of the famous ${attraction} in ${country}. The scene should capture the landmark at a beautiful golden hour, emphasizing its architectural details and surroundings. Focus on a breathtaking, cinematic composition.`;
+
+            const payload = {
+                instances: [{ prompt: imagePrompt }],
+                parameters: { "sampleCount": 1 }
+            };
+
+            try {
+                const result = await callApiWithRetry(imagenApiUrl, payload);
+
+                if (result.predictions && result.predictions.length > 0 && result.predictions[0].bytesBase64Encoded) {
+                    const base64Data = result.predictions[0].bytesBase64Encoded;
+                    const imageUrl = `data:image/png;base64,${base64Data}`;
+                    
+                    $imageContainer.innerHTML = `<img src="${imageUrl}" alt="${attraction}" class="w-full h-full object-cover rounded-lg">`;
+                    
+                    const promptLabel = currentLanguage === 'zh-TW' ? '圖片提示詞 (英文):' : 'Image Prompt (English):';
+                    $imageSource.textContent = `${promptLabel} ${imagePrompt}`;
+                    
+                    showMessage(texts['msg_img_success'], false);
+                } else {
+                    throw new Error("Imagen API 返回的圖片數據缺失。");
+                }
+
+            } catch (error) {
+                console.error("圖片生成錯誤:", error);
+                showMessage(`${texts['msg_img_fail']} ${error.message}`, true);
+            } finally {
+                $imageLoader.classList.add('hidden');
+                $imageGenButton.disabled = false;
+            }
+        };
+
+        // 初始載入時自動執行一次生成（使用預設值）
+        window.onload = function() {
+            // 1. 初始化主題
+            initializeTheme(); 
+            
+            // 2. 初始化語言
+            const savedLang = localStorage.getItem('language') || 'zh-TW';
+            $languageSelector.value = savedLang;
+            setLanguage(savedLang); // 應用初始語言
+            
+            // 3. 初始化 API Key
+            initializeApiKey(); 
+            
+            // 4. 檢查輸入
+            checkInputs(); 
+        }
+
+    </script>
+</body>
+</html>
